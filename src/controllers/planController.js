@@ -1,5 +1,6 @@
 import { getPool } from '../db/pool.js';
 import crypto from 'crypto';
+import { AuthService } from '../services/authService.js';
 
 export class PlanController {
   /**
@@ -147,9 +148,40 @@ export class PlanController {
     try {
       const pool = getPool();
       const { id } = req.params;
-      const { planId, planName } = req.body;
+      const { planId, planName } = req.body || {};
 
-      await pool.query('UPDATE users SET plan_badge = ? WHERE id = ?', [planName || 'Pro Member', id]);
+      const [existingRows] = await pool.query('SELECT id, role, plan_badge FROM users WHERE id = ?', [id]);
+      if (!existingRows || existingRows.length === 0) {
+        return res.status(404).json({ success: false, error: 'User not found.' });
+      }
+
+      const existingUser = existingRows[0];
+      const targetRole = AuthService.normalizeRole(existingUser.role);
+      const actorRole = AuthService.normalizeRole(req.user?.role);
+
+      if (targetRole === 'SUPER_ADMIN' && actorRole !== 'SUPER_ADMIN') {
+        return res.status(403).json({
+          success: false,
+          error: 'Only SUPER_ADMIN may modify Super Admin accounts.'
+        });
+      }
+
+      const nextBadge = typeof planName === 'string' && planName.trim() ? planName.trim() : 'Pro Member';
+      if (AuthService.isSuspendedBadge(nextBadge)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Plan assignment cannot be used to suspend an account.'
+        });
+      }
+
+      if (AuthService.isSuspended(existingUser)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Cannot assign a plan to a suspended account. Reactivate the account first.'
+        });
+      }
+
+      await pool.query('UPDATE users SET plan_badge = ? WHERE id = ?', [nextBadge, id]);
 
       const subId = 'sub_' + crypto.randomBytes(6).toString('hex');
       await pool.query(
@@ -158,7 +190,7 @@ export class PlanController {
         [subId, id, planId || 'plan_pro']
       );
 
-      return res.status(200).json({ success: true, userId: id, planBadge: planName });
+      return res.status(200).json({ success: true, userId: id, planBadge: nextBadge });
     } catch (err) {
       return res.status(500).json({ success: false, error: err.message });
     }

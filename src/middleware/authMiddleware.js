@@ -92,22 +92,33 @@ export async function authMiddleware(req, res, next) {
     }
 
     if (decoded && decoded.id) {
-      let role = AuthService.normalizeRole(decoded.role);
+      let userRow = null;
       try {
         const pool = getPool();
-        const [rows] = await pool.query('SELECT role, plan_badge FROM users WHERE id = ?', [decoded.id]);
-        if (rows.length > 0) {
-          if (rows[0].plan_badge === 'Suspended') {
-            return res.status(403).json({
-              success: false,
-              error: 'Your account has been suspended. Please contact an administrator.'
-            });
-          }
-          role = AuthService.normalizeRole(rows[0].role);
+        const [rows] = await pool.query('SELECT id, role, plan_badge FROM users WHERE id = ?', [decoded.id]);
+        if (!rows || rows.length === 0) {
+          return res.status(401).json({
+            success: false,
+            error: 'User account no longer exists. Please sign in again.'
+          });
         }
-      } catch {
-        // Fallback to signed token role if DB lookup temporarily unavailable
+        userRow = rows[0];
+      } catch (err) {
+        console.error('[AuthMiddleware] Database verification failed:', err.message);
+        return res.status(503).json({
+          success: false,
+          error: 'Authentication verification temporarily unavailable. Please try again.'
+        });
       }
+
+      if (AuthService.isSuspended(userRow)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Your account has been suspended. Please contact an administrator.'
+        });
+      }
+
+      const role = AuthService.normalizeRole(userRow.role);
 
       req.user = {
         id: decoded.id,

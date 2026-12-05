@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getPool } from '../db/pool.js';
+import { AuthService } from '../services/authService.js';
 
 export class AdminController {
   /**
@@ -118,12 +119,8 @@ export class AdminController {
       } catch {}
 
       const users = rows.map((u) => {
-        const badge = (u.plan_badge || '').toLowerCase();
-        const role = ['USER', 'ADMIN', 'SUPER_ADMIN'].includes((u.role || '').toUpperCase())
-          ? u.role.toUpperCase()
-          : 'USER';
-
-        const isSuspended = badge === 'suspended';
+        const role = AuthService.normalizeRole(u.role);
+        const isSuspended = AuthService.isSuspended(u);
 
         return {
           id: u.id,
@@ -161,26 +158,67 @@ export class AdminController {
         return res.status(404).json({ success: false, error: 'User not found.' });
       }
       const existingUser = existingRows[0];
+      const existingRole = AuthService.normalizeRole(existingUser.role);
 
       // Only SUPER_ADMIN can assign/change privileged roles or modify a SUPER_ADMIN account
-      const actorRole = (req.user?.role || 'USER').toUpperCase();
-      if ((role !== undefined || existingUser.role === 'SUPER_ADMIN') && actorRole !== 'SUPER_ADMIN') {
+      const actorRole = AuthService.normalizeRole(req.user?.role);
+      if ((role !== undefined || existingRole === 'SUPER_ADMIN') && actorRole !== 'SUPER_ADMIN') {
         return res.status(403).json({
           success: false,
           error: 'Only SUPER_ADMIN may modify user roles or Super Admin accounts.'
         });
       }
 
+      const normalizedStatus = status !== undefined ? String(status).trim().toUpperCase() : undefined;
+      if (normalizedStatus === 'SUSPENDED' && String(id) === String(req.user?.id)) {
+        return res.status(400).json({
+          success: false,
+          error: 'You cannot suspend your own account.'
+        });
+      }
+
       const validRoles = ['USER', 'ADMIN', 'SUPER_ADMIN'];
-      const nextRole = role && validRoles.includes(String(role).toUpperCase())
-        ? String(role).toUpperCase()
-        : existingUser.role;
+      const requestedRole = role !== undefined ? String(role).trim().toUpperCase() : undefined;
+      if (requestedRole !== undefined && !validRoles.includes(requestedRole)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid role specified.'
+        });
+      }
+      const nextRole = requestedRole || existingRole;
+
+      const isTargetActiveSuperAdmin =
+        existingRole === 'SUPER_ADMIN' && !AuthService.isSuspended(existingUser);
+      const willDeactivateOrDemoteSuperAdmin =
+        normalizedStatus === 'SUSPENDED' || nextRole !== 'SUPER_ADMIN';
+
+      if (isTargetActiveSuperAdmin && willDeactivateOrDemoteSuperAdmin) {
+        const [saRows] = await pool.query(
+          `SELECT COUNT(*) AS activeSuperAdmins
+           FROM users
+           WHERE UPPER(role) = 'SUPER_ADMIN'
+             AND LOWER(COALESCE(plan_badge, '')) != 'suspended'`
+        );
+        const activeSuperAdmins = Number(saRows[0]?.activeSuperAdmins || 0);
+        if (activeSuperAdmins <= 1) {
+          return res.status(400).json({
+            success: false,
+            error: 'Cannot suspend or demote the last active Super Admin account.'
+          });
+        }
+      }
 
       let targetBadge = existingUser.plan_badge || 'Pro Member';
-      if (status === 'SUSPENDED') {
+      if (normalizedStatus === 'SUSPENDED') {
         targetBadge = 'Suspended';
-      } else if (status === 'ACTIVE' && targetBadge === 'Suspended') {
-        targetBadge = 'Pro Member';
+      } else if (normalizedStatus === 'ACTIVE' && AuthService.isSuspended(existingUser)) {
+        if (nextRole === 'SUPER_ADMIN') {
+          targetBadge = 'Super Admin';
+        } else if (nextRole === 'ADMIN') {
+          targetBadge = 'Admin';
+        } else {
+          targetBadge = 'Pro Member';
+        }
       }
 
       await pool.query('UPDATE users SET plan_badge = ?, role = ? WHERE id = ?', [targetBadge, nextRole, id]);

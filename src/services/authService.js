@@ -37,6 +37,20 @@ export class AuthService {
   }
 
   /**
+   * Check whether a plan_badge value represents a suspended account (case-insensitive).
+   */
+  static isSuspendedBadge(planBadge) {
+    return typeof planBadge === 'string' && planBadge.trim().toLowerCase() === 'suspended';
+  }
+
+  /**
+   * Check whether a user record is currently suspended.
+   */
+  static isSuspended(user) {
+    return this.isSuspendedBadge(user?.plan_badge);
+  }
+
+  /**
    * Generate a signed base64url authentication token (HMAC-SHA256).
    */
   static generateToken(user) {
@@ -197,8 +211,10 @@ export class AuthService {
 
     const [rows] = await pool.query(
       `SELECT id, name, email, password_hash, avatar_initials, plan_badge, role, created_at
-       FROM users WHERE email = ? OR name = ?`,
-      [cleanEmail, email.trim()]
+       FROM users WHERE email = ? OR name = ?
+       ORDER BY (LOWER(email) = ?) DESC
+       LIMIT 1`,
+      [cleanEmail, email.trim(), cleanEmail]
     );
 
     if (!rows || rows.length === 0) {
@@ -214,6 +230,12 @@ export class AuthService {
     const isValid = this.verifyPassword(password, userRow.password_hash);
     if (!isValid) {
       throw new Error('Incorrect password. Please try again.');
+    }
+
+    if (this.isSuspended(userRow)) {
+      const err = new Error('Your account has been suspended. Please contact an administrator.');
+      err.statusCode = 403;
+      throw err;
     }
 
     const role = this.normalizeRole(userRow.role);

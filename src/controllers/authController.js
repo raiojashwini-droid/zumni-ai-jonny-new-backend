@@ -38,7 +38,8 @@ export class AuthController {
         ...result
       });
     } catch (err) {
-      return res.status(401).json({
+      const statusCode = err.statusCode || 401;
+      return res.status(statusCode).json({
         success: false,
         error: err.message || 'Login failed.'
       });
@@ -66,6 +67,14 @@ export class AuthController {
           success: false,
           authenticated: false,
           error: 'User account not found.'
+        });
+      }
+
+      if (AuthService.isSuspended(user)) {
+        return res.status(403).json({
+          success: false,
+          authenticated: false,
+          error: 'Your account has been suspended. Please contact an administrator.'
         });
       }
 
@@ -141,6 +150,12 @@ export class AuthController {
         return res.status(404).json({ success: false, error: 'Persona account not found in database.' });
       }
       const user = rows[0];
+      if (AuthService.isSuspended(user)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Your account has been suspended. Please contact an administrator.'
+        });
+      }
       const dbRole = AuthService.normalizeRole(user.role);
       if (dbRole !== mappedPersona.role) {
         return res.status(403).json({
