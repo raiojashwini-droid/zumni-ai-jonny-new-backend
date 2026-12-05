@@ -8,6 +8,24 @@ const __dirname = path.dirname(__filename);
 // Load .env from backend root
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+function parseDatabaseUrl(rawUrl) {
+  if (!rawUrl) return {};
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return {
+      host: parsed.hostname || undefined,
+      port: parsed.port ? parseInt(parsed.port, 10) : undefined,
+      user: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+      database: parsed.pathname ? parsed.pathname.replace(/^\//, '') || undefined : undefined
+    };
+  } catch {
+    return {};
+  }
+}
+
+const dbUrlConfig = parseDatabaseUrl(process.env.DATABASE_URL || process.env.MYSQL_URL);
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '5000', 10),
@@ -17,11 +35,11 @@ export const config = {
     enableDemoPersonaLogin: process.env.ENABLE_DEMO_PERSONA_LOGIN === 'true'
   },
   db: {
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: parseInt(process.env.DB_PORT || '3306', 10),
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME || 'ai-jonny',
+    host: process.env.DB_HOST || dbUrlConfig.host || process.env.MYSQLHOST || '127.0.0.1',
+    port: parseInt(process.env.DB_PORT || dbUrlConfig.port || process.env.MYSQLPORT || '3306', 10),
+    user: process.env.DB_USER || dbUrlConfig.user || process.env.MYSQLUSER || 'root',
+    password: process.env.DB_PASSWORD || dbUrlConfig.password || process.env.MYSQLPASSWORD || '',
+    database: process.env.DB_NAME || dbUrlConfig.database || process.env.MYSQLDATABASE || 'ai-jonny',
     connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10)
   },
   ai: {
