@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS social_user_settings (
   reminder_due_enabled TINYINT(1) NOT NULL DEFAULT 1,
   reminder_overdue_enabled TINYINT(1) NOT NULL DEFAULT 1,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS social_reminders (
   id VARCHAR(64) PRIMARY KEY,
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS social_reminders (
   UNIQUE KEY uq_post_reminder_instance (post_id, reminder_type, scheduled_for_utc),
   INDEX idx_sr_user_created (user_id, created_at),
   CONSTRAINT fk_sr_post FOREIGN KEY (post_id) REFERENCES social_posts(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS social_scheduler_locks (
   lock_name VARCHAR(64) PRIMARY KEY,
@@ -47,4 +47,4 @@ CREATE TABLE IF NOT EXISTS social_scheduler_locks (
   locked_until DATETIME NOT NULL,
   last_run_at DATETIME NULL,
   last_result_json TEXT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

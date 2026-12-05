@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS social_campaigns (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_social_campaigns_user (user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE social_campaigns CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ALTER TABLE social_posts CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS social_campaign_posts (
   id VARCHAR(64) PRIMARY KEY,
@@ -28,4 +31,4 @@ CREATE TABLE IF NOT EXISTS social_campaign_posts (
   INDEX idx_scp_post (post_id),
   CONSTRAINT fk_scp_campaign FOREIGN KEY (campaign_id) REFERENCES social_campaigns(id) ON DELETE CASCADE,
   CONSTRAINT fk_scp_post FOREIGN KEY (post_id) REFERENCES social_posts(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
